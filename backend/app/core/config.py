@@ -1,3 +1,5 @@
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -25,11 +27,21 @@ class Settings(BaseSettings):
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_async_db_url(cls, value: str) -> str:
-        """Convierte URLs estándar postgres:// o postgresql:// (ej. Railway/Neon) al driver asyncpg."""
+        """Convierte URLs estándar (Neon/Railway) al formato compatible con SQLAlchemy + asyncpg."""
         if value.startswith("postgres://"):
-            return value.replace("postgres://", "postgresql+asyncpg://", 1)
-        if value.startswith("postgresql://"):
-            return value.replace("postgresql://", "postgresql+asyncpg://", 1)
+            value = value.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif value.startswith("postgresql://"):
+            value = value.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+        if value.startswith("postgresql+asyncpg://"):
+            parsed = urlparse(value)
+            query_params = dict(parse_qsl(parsed.query))
+            query_params.pop("channel_binding", None)
+            if "sslmode" in query_params:
+                sslmode = query_params.pop("sslmode")
+                if sslmode in {"require", "verify-ca", "verify-full"}:
+                    query_params["ssl"] = "require"
+            value = urlunparse(parsed._replace(query=urlencode(query_params)))
         return value
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
