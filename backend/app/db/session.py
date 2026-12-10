@@ -10,7 +10,18 @@ class Base(DeclarativeBase):
     """Base declarativa para modelos SQLAlchemy."""
 
 
-engine = create_async_engine(settings.database_url, echo=False, future=True)
+_connect_args: dict[str, object] = {}
+if settings.database_url.startswith("postgresql+asyncpg://"):
+    # Requerido para compatibilidad con Neon PgBouncer (-pooler) en modo transaccional
+    _connect_args = {"statement_cache_size": 0}
+
+engine = create_async_engine(
+    settings.database_url,
+    echo=False,
+    future=True,
+    pool_pre_ping=True,
+    connect_args=_connect_args,
+)
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
